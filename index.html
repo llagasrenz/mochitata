@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mochitata — a soft place to share</title>
+<meta name="description" content="Mochitata is a Facebook-like social app. Create an account, log in, post, like and comment, find people, and chat 1-to-1.">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="logo" href="#" id="logo-link" aria-label="Mochitata home">
+      <span class="logo-mark" aria-hidden="true">🍓</span>
+      <span class="logo-text">Mochitata</span>
+    </a>
+    <nav class="topnav" id="topnav" aria-label="Main navigation" hidden>
+      <button class="nav-btn" data-view="feed" type="button">Feed</button>
+      <button class="nav-btn" data-view="people" type="button">People</button>
+      <button class="nav-btn" data-view="chat" type="button">Chat <span class="badge" id="chat-badge-top" hidden>0</span></button>
+      <button class="nav-btn" data-view="profile" type="button">Profile</button>
+    </nav>
+    <div class="topbar-user" id="topbar-user" hidden>
+      <span class="avatar avatar-sm" id="topbar-avatar" aria-hidden="true">?</span>
+      <span class="topbar-name" id="topbar-name"></span>
+      <button class="btn btn-ghost btn-sm" id="logout-btn" type="button">Log out</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+  <!-- Auth -->
+  <section id="view-auth" class="view">
+    <div class="auth-wrap">
+      <div class="auth-hero">
+        <div class="auth-mark" aria-hidden="true">🍡</div>
+        <h1>Mochitata</h1>
+        <p class="lead">A soft place to share.<br>Post what's on your mind, find your people, and chat.</p>
+        <ul class="auth-points">
+          <li>✦ Create an account in seconds</li>
+          <li>✦ Post, like &amp; comment</li>
+          <li>✦ Chat 1-to-1 with people</li>
+        </ul>
+      </div>
+      <div class="card auth-card">
+        <div class="auth-tabs" role="tablist">
+          <button class="auth-tab active" id="tab-login" type="button" role="tab">Log in</button>
+          <button class="auth-tab" id="tab-register" type="button" role="tab">Create account</button>
+        </div>
+
+        <form id="login-form" class="auth-form" autocomplete="on">
+          <label>Username or email
+            <input type="text" id="login-id" required autocomplete="username" placeholder="you@example.com">
+          </label>
+          <label>Password
+            <input type="password" id="login-password" required autocomplete="current-password" placeholder="Your password">
+          </label>
+          <p class="form-error" id="login-error" role="alert" hidden></p>
+          <button class="btn btn-primary btn-block" type="submit">Log in</button>
+        </form>
+
+        <form id="register-form" class="auth-form" autocomplete="on" hidden>
+          <label>Display name
+            <input type="text" id="reg-name" required maxlength="60" autocomplete="name" placeholder="e.g. Renz Llagas">
+          </label>
+          <label>Username
+            <input type="text" id="reg-username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.-]+" title="Letters, numbers, dot, underscore or hyphen" autocomplete="username" placeholder="e.g. renz">
+          </label>
+          <label>Email
+            <input type="email" id="reg-email" required autocomplete="email" placeholder="you@example.com">
+          </label>
+          <label>Password
+            <input type="password" id="reg-password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+          </label>
+          <p class="hint">Passwords are hashed in your browser (SHA-256 with a per-user salt). They are never stored in plain text.</p>
+          <p class="form-error" id="register-error" role="alert" hidden></p>
+          <button class="btn btn-primary btn-block" type="submit">Create account</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- Feed -->
+  <section id="view-feed" class="view" hidden>
+    <div class="feed-layout">
+      <div>
+        <div class="card composer">
+          <div class="composer-row">
+            <span class="avatar" id="composer-avatar" aria-hidden="true">?</span>
+            <textarea id="post-text" rows="3" maxlength="1000" placeholder="What's on your mind?"></textarea>
+          </div>
+          <div class="composer-footer">
+            <span class="char-count"><span id="post-count">0</span>/1000</span>
+            <button class="btn btn-primary" id="post-btn" type="button">Post</button>
+          </div>
+          <p class="form-error" id="post-error" role="alert" hidden></p>
+        </div>
+        <div id="posts-list" class="posts-list" aria-live="polite"></div>
+      </div>
+      <aside class="card side-card">
+        <h2>Welcome to Mochitata</h2>
+        <p>Share a post, explore <button class="link-btn" data-goto="people" type="button">People</button>, or start a chat. Everything here is saved only in this browser.</p>
+        <p class="muted small">Tip: accounts, posts and chats live in this browser's localStorage — they won't appear on another device or browser.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- People -->
+  <section id="view-people" class="view" hidden>
+    <div class="card">
+      <h1 class="page-title">People</h1>
+      <p class="muted">Find people on Mochitata and start a chat.</p>
+      <label class="search-label">Search people
+        <input type="search" id="people-search" placeholder="Search by name or username…" autocomplete="off">
+      </label>
+    </div>
+    <div id="people-list" class="people-list" aria-live="polite"></div>
+  </section>
+
+  <!-- Chat -->
+  <section id="view-chat" class="view" hidden>
+    <div class="card chat-shell">
+      <div class="chat-list-pane" id="chat-list-pane">
+        <h1 class="page-title">Chat</h1>
+        <div id="conversations-list" class="conversations-list" aria-live="polite"></div>
+      </div>
+      <div class="chat-pane" id="chat-pane">
+        <div id="chat-empty" class="chat-empty">
+          <div class="chat-empty-mark" aria-hidden="true">💬</div>
+          <h2>No conversation open</h2>
+          <p class="muted">Pick a conversation on the left, or go to People and tap “Message”.</p>
+          <button class="btn btn-primary" data-goto="people" type="button">Find people</button>
+        </div>
+        <div id="chat-active" hidden>
+          <div class="chat-header">
+            <button class="btn btn-ghost btn-sm chat-back" id="chat-back" type="button">← Back</button>
+            <span class="avatar avatar-sm" id="chat-avatar" aria-hidden="true">?</span>
+            <div>
+              <strong id="chat-with-name"></strong>
+              <div class="muted small" id="chat-with-username"></div>
+            </div>
+          </div>
+          <div id="messages-list" class="messages-list" aria-live="polite"></div>
+          <form id="message-form" class="message-form">
+            <input type="text" id="message-text" maxlength="1000" placeholder="Write a message…" autocomplete="off" required>
+            <button class="btn btn-primary" type="submit">Send</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Profile -->
+  <section id="view-profile" class="view" hidden>
+    <div class="card profile-card">
+      <div class="profile-head">
+        <span class="avatar avatar-lg" id="profile-avatar" aria-hidden="true">?</span>
+        <div>
+          <h1 class="page-title" id="profile-name"></h1>
+          <p class="muted" id="profile-username"></p>
+          <p id="profile-bio"></p>
+        </div>
+      </div>
+      <form id="profile-form" class="profile-form">
+        <label>Display name
+          <input type="text" id="profile-name-input" required maxlength="60">
+        </label>
+        <label>Bio
+          <textarea id="profile-bio-input" rows="3" maxlength="200" placeholder="Tell people a little about you…"></textarea>
+        </label>
+        <p class="form-ok" id="profile-saved" role="status" hidden>Profile saved.</p>
+        <button class="btn btn-primary" type="submit">Save profile</button>
+      </form>
+      <p class="muted small" id="profile-meta"></p>
+    </div>
+    <h2 class="section-title">Your posts</h2>
+    <div id="profile-posts" class="posts-list" aria-live="polite"></div>
+  </section>
+</main>
+
+<nav class="bottomnav" id="bottomnav" aria-label="Main navigation" hidden>
+  <button class="nav-btn" data-view="feed" type="button">🏠<span>Feed</span></button>
+  <button class="nav-btn" data-view="people" type="button">👥<span>People</span></button>
+  <button class="nav-btn" data-view="chat" type="button">💬<span>Chat</span><span class="badge" id="chat-badge-bottom" hidden>0</span></button>
+  <button class="nav-btn" data-view="profile" type="button">🙂<span>Profile</span></button>
+</nav>
+
+<script src="js/app.js"></script>
+</body>
+</html>
