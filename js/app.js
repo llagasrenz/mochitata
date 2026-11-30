@@ -101,6 +101,46 @@
     return new Date(ts).toLocaleDateString();
   }
   function showError(el, msg) { if (!el) return; if (msg) { el.textContent = msg; el.hidden = false; } else { el.hidden = true; el.textContent = ''; } }
+  /* ---- validation helpers: inline per-field errors, red border, aria ---- */
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
+  var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  function setFieldError(input, errorEl, msg) {
+    if (input) { input.classList.toggle('invalid', !!msg); if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid'); }
+    if (errorEl) { if (msg) { errorEl.textContent = msg; errorEl.hidden = false; } else { errorEl.hidden = true; errorEl.textContent = ''; } }
+    return !msg;
+  }
+  function clearFieldError(input, errorEl) { return setFieldError(input, errorEl, ''); }
+  function validateImageFile(file) {
+    if (!file) return '';
+    if (!file.type || file.type.indexOf('image/') !== 0) return 'Please choose an image file (JPG, PNG, GIF or WebP).';
+    if (file.size > MAX_IMAGE_BYTES) return 'That image is too large — please choose one under 5 MB.';
+    return '';
+  }
+  function validateDisplayName(v) {
+    if (!v) return 'Display name is required.';
+    if (v.length < 2) return 'Display name must be at least 2 characters.';
+    if (v.length > 50) return 'Display name must be 50 characters or fewer.';
+    return '';
+  }
+  function validateUsername(v, users, excludeId) {
+    if (!v) return 'Username is required.';
+    if (!USERNAME_RE.test(v)) return 'Username must be 3–20 characters: letters, numbers, underscore or dot only.';
+    if (users && users.some(function (u) { return u.username === v.toLowerCase() && u.id !== excludeId; })) return 'That username is already taken. Try another one.';
+    return '';
+  }
+  function validateEmail(v, users, excludeId) {
+    if (!v) return 'Email is required.';
+    if (!EMAIL_RE.test(v)) return 'Enter a valid email address, e.g. you@example.com.';
+    if (users && users.some(function (u) { return u.email === v.toLowerCase() && u.id !== excludeId; })) return 'An account with that email already exists. Try logging in instead.';
+    return '';
+  }
+  function validateRegisterPassword(v) {
+    if (!v) return 'Password is required.';
+    if (v.length < 8) return 'Password must be at least 8 characters.';
+    if (!/[A-Za-z]/.test(v) || !/[0-9]/.test(v)) return 'Password must contain at least one letter and one number.';
+    return '';
+  }
   function toast(msg) {
     var el = $('toast'); if (!el) return;
     el.textContent = msg; el.hidden = false;
@@ -205,13 +245,14 @@
   }
 
   /* ---------- navigation ---------- */
-  var VIEWS = ['auth', 'feed', 'explore', 'notifications', 'chat', 'profile'];
+  var VIEWS = ['login', 'register', 'feed', 'explore', 'notifications', 'chat', 'profile'];
   function showView(name) {
     state.view = name;
     VIEWS.forEach(function (v) { var el = $('view-' + v); if (el) el.hidden = (v !== name); });
     document.querySelectorAll('[data-view]').forEach(function (btn) { btn.classList.toggle('active', btn.getAttribute('data-view') === name); });
     var loggedIn = !!state.currentUser;
     $('topnav').hidden = !loggedIn; $('bottomnav').hidden = !loggedIn; $('topbar-user').hidden = !loggedIn;
+    if (name === 'login' || name === 'register') { /* auth views: nothing to render */ }
     if (name === 'feed') { renderStories(); renderFeed(); }
     if (name === 'explore') renderExplore();
     if (name === 'notifications') { markNotificationsRead(); renderNotifications(); }
@@ -222,31 +263,76 @@
   }
   function applyLoggedInUI() {
     var u = state.currentUser;
-    if (!u) { showView('auth'); return; }
+    if (!u) { showView('login'); return; }
     $('topbar-name').textContent = u.displayName;
     $('topbar-avatar').innerHTML = u.avatar ? '<img src="' + u.avatar + '" alt="">' : escapeHtml(initials(u.displayName));
     $('composer-avatar').innerHTML = u.avatar ? '<img src="' + u.avatar + '" alt="">' : escapeHtml(initials(u.displayName));
-    showView(state.view === 'auth' ? 'feed' : state.view);
+    showView((state.view === 'login' || state.view === 'register') ? 'feed' : state.view);
   }
   function openCreateSheet() { $('create-sheet').hidden = false; $('create-text').focus(); }
   function closeCreateSheet() { $('create-sheet').hidden = true; showError($('create-error')); }
 
-  /* ---------- auth ---------- */
-  function switchAuthTab(which) {
-    $('tab-login').classList.toggle('active', which === 'login');
-    $('tab-register').classList.toggle('active', which === 'register');
-    $('login-form').hidden = which !== 'login';
-    $('register-form').hidden = which !== 'register';
+  /* ---------- auth: two separate views — Login and Create Account ---------- */
+  function clearAuthErrors() {
+    [['login-id', 'login-id-error'], ['login-password', 'login-password-error'],
+     ['reg-name', 'reg-name-error'], ['reg-username', 'reg-username-error'], ['reg-email', 'reg-email-error'],
+     ['reg-password', 'reg-password-error'], ['reg-confirm', 'reg-confirm-error']].forEach(function (pair) {
+      clearFieldError($(pair[0]), $(pair[1]));
+    });
     showError($('login-error')); showError($('register-error'));
+  }
+  function showAuthView(which) {
+    /* Switching clears the other form entirely: its values and its errors do not carry over. */
+    if (which === 'register') { $('login-form').reset(); } else { $('register-form').reset(); }
+    clearAuthErrors();
+    var ls = $('login-submit'), rs = $('register-submit');
+    if (ls) ls.disabled = false; if (rs) rs.disabled = false;
+    showView(which);
+    var first = which === 'register' ? $('reg-name') : $('login-id');
+    if (first) first.focus();
+  }
+  function validateLoginForm() {
+    var id = $('login-id').value.trim(), pw = $('login-password').value;
+    var okId = setFieldError($('login-id'), $('login-id-error'), id ? '' : 'Username or email is required.');
+    var pwMsg = !pw ? 'Password is required.' : (pw.length < 6 ? 'Password must be at least 6 characters.' : '');
+    var okPw = setFieldError($('login-password'), $('login-password-error'), pwMsg);
+    return okId && okPw;
+  }
+  function validateRegisterForm() {
+    var users = getUsers();
+    var name = $('reg-name').value.trim(), username = $('reg-username').value.trim();
+    var email = $('reg-email').value.trim(), pw = $('reg-password').value, confirm = $('reg-confirm').value;
+    var ok = true;
+    ok = setFieldError($('reg-name'), $('reg-name-error'), validateDisplayName(name)) && ok;
+    ok = setFieldError($('reg-username'), $('reg-username-error'), validateUsername(username, users)) && ok;
+    ok = setFieldError($('reg-email'), $('reg-email-error'), validateEmail(email, users)) && ok;
+    ok = setFieldError($('reg-password'), $('reg-password-error'), validateRegisterPassword(pw)) && ok;
+    ok = setFieldError($('reg-confirm'), $('reg-confirm-error'), !confirm ? 'Please confirm your password.' : (confirm !== pw ? 'Passwords do not match.' : '')) && ok;
+    return ok;
+  }
+  function validateLoginField(id) {
+    if (id === 'login-id') return setFieldError($('login-id'), $('login-id-error'), $('login-id').value.trim() ? '' : 'Username or email is required.');
+    var pw = $('login-password').value;
+    return setFieldError($('login-password'), $('login-password-error'), !pw ? 'Password is required.' : (pw.length < 6 ? 'Password must be at least 6 characters.' : ''));
+  }
+  function validateRegisterField(id) {
+    var users = getUsers();
+    if (id === 'reg-name') return setFieldError($('reg-name'), $('reg-name-error'), validateDisplayName($('reg-name').value.trim()));
+    if (id === 'reg-username') return setFieldError($('reg-username'), $('reg-username-error'), validateUsername($('reg-username').value.trim(), users));
+    if (id === 'reg-email') return setFieldError($('reg-email'), $('reg-email-error'), validateEmail($('reg-email').value.trim(), users));
+    if (id === 'reg-password') { var ok = setFieldError($('reg-password'), $('reg-password-error'), validateRegisterPassword($('reg-password').value)); if ($('reg-confirm').value) validateRegisterField('reg-confirm'); return ok; }
+    var pw = $('reg-password').value, c = $('reg-confirm').value;
+    return setFieldError($('reg-confirm'), $('reg-confirm-error'), !c ? 'Please confirm your password.' : (c !== pw ? 'Passwords do not match.' : ''));
   }
   async function handleRegister(e) {
     e.preventDefault();
+    if (!validateRegisterForm()) { showError($('register-error'), 'Please fix the errors above and try again.'); return; }
+    showError($('register-error'));
     var name = $('reg-name').value.trim(), username = $('reg-username').value.trim().toLowerCase();
     var email = $('reg-email').value.trim().toLowerCase(), password = $('reg-password').value;
-    if (!name || !username || !email || password.length < 8) { showError($('register-error'), 'Please fill in every field — password must be at least 8 characters.'); return; }
     var users = getUsers();
-    if (users.some(function (u) { return u.username === username; })) { showError($('register-error'), 'That username is already taken. Try another one.'); return; }
-    if (users.some(function (u) { return u.email === email; })) { showError($('register-error'), 'An account with that email already exists. Try logging in instead.'); return; }
+    if (users.some(function (u) { return u.username === username; })) { setFieldError($('reg-username'), $('reg-username-error'), 'That username is already taken. Try another one.'); return; }
+    if (users.some(function (u) { return u.email === email; })) { setFieldError($('reg-email'), $('reg-email-error'), 'An account with that email already exists. Try logging in instead.'); return; }
     var salt = randomSalt(), hash = await hashPassword(password, salt);
     var user = { id: uid(), displayName: name, username: username, email: email, salt: salt, passwordHash: hash, bio: '', avatar: null, cover: null, createdAt: Date.now(), lastSeen: Date.now() };
     users.push(user); setUsers(users); setSession(user.id); state.currentUser = user;
@@ -254,17 +340,19 @@
   }
   async function handleLogin(e) {
     e.preventDefault();
+    if (!validateLoginForm()) { showError($('login-error'), 'Please fix the errors above and try again.'); return; }
     var id = $('login-id').value.trim().toLowerCase(), password = $('login-password').value;
     var users = getUsers(), user = null;
     for (var i = 0; i < users.length; i++) if (users[i].username === id || users[i].email === id) { user = users[i]; break; }
-    if (!user) { showError($('login-error'), 'No account found for that username or email.'); return; }
-    if (await hashPassword(password, user.salt) !== user.passwordHash) { showError($('login-error'), 'Incorrect password. Please try again.'); return; }
+    /* Generic message on purpose: do not reveal whether the account or the password was wrong. */
+    if (!user || (await hashPassword(password, user.salt)) !== user.passwordHash) { showError($('login-error'), 'Incorrect username/email or password. Please try again.'); return; }
+    showError($('login-error'));
     setSession(user.id); state.currentUser = user; touchActivity();
     $('login-form').reset(); applyLoggedInUI();
   }
   function handleLogout() {
     setSession(null); state.currentUser = null; state.chatWithId = null; state.profileUserId = null;
-    switchAuthTab('login'); showView('auth');
+    showAuthView('login');
   }
 
   /* ---------- stories ---------- */
@@ -310,6 +398,7 @@
   }
   async function createStory(text, image) {
     if (!text && !image) { showError($('create-error'), 'Add some text or a photo for your story.'); return false; }
+    if (text && text.length > 200) { showError($('create-error'), 'Story text must be 200 characters or fewer (' + text.length + '/200).'); return false; }
     var stories = getStories();
     stories.push({ id: uid(), authorId: state.currentUser.id, text: text || '', image: image || null, createdAt: Date.now(), views: [] });
     setStories(stories); touchActivity(); return true;
@@ -390,9 +479,10 @@
       var replies = function (parentId) { return post.comments.filter(function (c) { return c.parentId === parentId; }); };
       commentsHtml = '<div class="comments">' +
         (post.comments.length ? top.map(function (c) { return commentHtml(post, c) + replies(c.id).map(function (r) { return commentHtml(post, r); }).join(''); }).join('') : '<p class="muted small">No comments yet — be the first.</p>') +
-        '<form class="comment-form" data-comment-form="' + post.id + '">' +
-        '<input type="text" maxlength="500" placeholder="' + (state.replyTo[post.id] ? 'Replying… ' : 'Write a comment…') + '" required aria-label="Write a comment">' +
-        '<button class="btn btn-sm" type="submit">Comment</button></form></div>';
+        '<form class="comment-form" data-comment-form="' + post.id + '" novalidate>' +
+        '<input type="text" maxlength="500" placeholder="' + (state.replyTo[post.id] ? 'Replying… ' : 'Write a comment…') + '" required aria-label="Write a comment" aria-describedby="comment-error-' + post.id + '">' +
+        '<button class="btn btn-sm" type="submit">Comment</button></form>' +
+        '<p class="field-error" id="comment-error-' + post.id + '" role="alert" hidden></p></div>';
     }
     var repostHtml = '';
     if (post.repostOf) {
@@ -441,6 +531,7 @@
   function renderFeed() { renderPostsInto($('posts-list'), visibleFeedPosts()); }
   function createPost(text, image) {
     if (!text && !image) { showError($('post-error'), 'Write something or add a photo first.'); return false; }
+    if (text && text.length > 1000) { showError($('post-error'), 'Your post must be 1000 characters or fewer (' + text.length + '/1000).'); return false; }
     var posts = normalizePosts(getPosts());
     posts.push({ id: uid(), authorId: state.currentUser.id, text: text || '', image: image || null, repostOf: null, createdAt: Date.now(), likes: [], reactions: {}, comments: [] });
     setPosts(posts); touchActivity(); return true;
@@ -468,7 +559,10 @@
       '<button class="btn" data-message-user="' + u.id + '" type="button">Message</button></div></div>';
   }
   function renderExplore() {
-    var me = state.currentUser, q = state.exploreQuery.trim().toLowerCase();
+    var me = state.currentUser, rawQ = state.exploreQuery.trim();
+    var hint = $('explore-search-hint');
+    if (hint) hint.hidden = !(rawQ.length === 1);
+    var q = rawQ.length >= 2 ? rawQ.toLowerCase() : '';
     var posts = normalizePosts(getPosts()).slice().sort(function (a, b) { return b.createdAt - a.createdAt; });
     var people = getUsers().filter(function (u) { return u.id !== me.id; });
     if (q) {
@@ -584,7 +678,11 @@
   function handleSendMessage(e) {
     e.preventDefault();
     if (!state.chatWithId) return;
-    sendChatMessage($('message-text').value.trim(), null);
+    var text = $('message-text').value.trim();
+    if (!text) { setFieldError($('message-text'), $('message-error'), 'Message cannot be empty.'); $('message-text').focus(); return; }
+    if (text.length > 1000) { setFieldError($('message-text'), $('message-error'), 'Message must be 1000 characters or fewer (' + text.length + '/1000).'); return; }
+    clearFieldError($('message-text'), $('message-error'));
+    sendChatMessage(text, null);
     $('message-text').value = '';
   }
   function sendChatMessage(text, image) {
@@ -653,7 +751,9 @@
   function handleSaveProfile(e) {
     e.preventDefault();
     var name = $('profile-name-input').value.trim(), bio = $('profile-bio-input').value.trim();
-    if (!name) return;
+    var okName = setFieldError($('profile-name-input'), $('profile-name-error'), validateDisplayName(name));
+    var okBio = setFieldError($('profile-bio-input'), $('profile-bio-error'), bio.length > 150 ? 'Bio must be 150 characters or fewer (' + bio.length + '/150).' : '');
+    if (!okName || !okBio) return;
     var users = getUsers();
     for (var i = 0; i < users.length; i++) if (users[i].id === state.currentUser.id) { users[i].displayName = name; users[i].bio = bio; break; }
     setUsers(users); state.currentUser.displayName = name; state.currentUser.bio = bio;
@@ -775,7 +875,7 @@
     var convoBtn = t.closest('[data-open-chat]');
     if (convoBtn) { openChat(convoBtn.getAttribute('data-open-chat')); return; }
     if (t.closest('#chat-back')) { state.chatWithId = null; renderChat(); return; }
-    if (t.closest('#logo-link')) { e.preventDefault(); if (state.currentUser) showView('feed'); return; }
+    if (t.closest('#logo-link')) { e.preventDefault(); if (state.currentUser) showView('feed'); else showAuthView('login'); return; }
     var notifOpen = t.closest('[data-notif-open]');
     if (notifOpen) { var np = notifOpen.getAttribute('data-notif-open'); if (np) { state.highlightPostId = np; state.openComments[np] = true; showView('feed'); } return; }
     var showFollowers = t.closest('[data-show-followers]');
@@ -792,7 +892,10 @@
     if (postId) {
       e.preventDefault();
       var input = form.querySelector('input'), text = input.value.trim();
-      if (!text) return;
+      var errEl = document.getElementById('comment-error-' + postId);
+      if (!text) { if (errEl) { errEl.textContent = 'Comment cannot be empty.'; errEl.hidden = false; } input.classList.add('invalid'); input.focus(); return; }
+      if (text.length > 500) { if (errEl) { errEl.textContent = 'Comment must be 500 characters or fewer (' + text.length + '/500).'; errEl.hidden = false; } input.classList.add('invalid'); return; }
+      if (errEl) { errEl.hidden = true; errEl.textContent = ''; } input.classList.remove('invalid');
       var posts = normalizePosts(getPosts());
       for (var i = 0; i < posts.length; i++) if (posts[i].id === postId) {
         var parentId = state.replyTo[postId] || null;
@@ -810,20 +913,39 @@
   });
 
   /* ---------- wire up ---------- */
-  $('tab-login').addEventListener('click', function () { switchAuthTab('login'); });
-  $('tab-register').addEventListener('click', function () { switchAuthTab('register'); });
+  $('goto-register').addEventListener('click', function () { showAuthView('register'); });
+  $('goto-login').addEventListener('click', function () { showAuthView('login'); });
+  /* Live auth validation: validate on blur, clear/re-check on input, disable submit while invalid after first touch. */
+  var authTouched = false;
+  ['login-id', 'login-password'].forEach(function (id) {
+    $(id).addEventListener('blur', function () { authTouched = true; validateLoginField(id); $('login-submit').disabled = !validateLoginForm(); });
+    $(id).addEventListener('input', function () { if (authTouched) $('login-submit').disabled = !validateLoginForm(); else clearFieldError($(id), $(id === 'login-id' ? 'login-id-error' : 'login-password-error')); });
+  });
+  ['reg-name', 'reg-username', 'reg-email', 'reg-password', 'reg-confirm'].forEach(function (id) {
+    $(id).addEventListener('blur', function () { authTouched = true; validateRegisterField(id); $('register-submit').disabled = !validateRegisterForm(); });
+    $(id).addEventListener('input', function () { if (authTouched) $('register-submit').disabled = !validateRegisterForm(); });
+  });
   $('login-form').addEventListener('submit', handleLogin);
   $('register-form').addEventListener('submit', handleRegister);
   $('logout-btn').addEventListener('click', handleLogout);
-  $('post-text').addEventListener('input', function () { $('post-count').textContent = String($('post-text').value.length); });
+  $('post-text').addEventListener('input', function () {
+    var len = $('post-text').value.length;
+    $('post-count').textContent = String(len);
+    var empty = !$('post-text').value.trim() && !state.pendingPostImage;
+    $('post-btn').disabled = empty || len > 1000;
+    if (len > 1000) showError($('post-error'), 'Your post must be 1000 characters or fewer (' + len + '/1000).');
+    else if (!empty) showError($('post-error'));
+  });
   $('post-text').addEventListener('keydown', function (e) { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') handleCreatePost(); });
   function handleCreatePost() {
     var text = $('post-text').value.trim();
-    if (createPost(text, state.pendingPostImage)) { $('post-text').value = ''; $('post-count').textContent = '0'; state.pendingPostImage = null; $('post-image-preview').innerHTML = ''; $('post-image-preview').hidden = true; $('post-image-remove').hidden = true; showError($('post-error')); renderFeed(); }
+    if (createPost(text, state.pendingPostImage)) { $('post-text').value = ''; $('post-count').textContent = '0'; state.pendingPostImage = null; $('post-image-preview').innerHTML = ''; $('post-image-preview').hidden = true; $('post-image-remove').hidden = true; $('post-btn').disabled = true; showError($('post-error')); renderFeed(); }
   }
+  $('post-btn').disabled = true;
   $('post-btn').addEventListener('click', handleCreatePost);
   $('post-image-input').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0]; if (!f) return;
+    var imgErr = validateImageFile(f); if (imgErr) { showError($('post-error'), imgErr); e.target.value = ''; return; }
     compressImage(f, 1200).then(function (url) { state.pendingPostImage = url; $('post-image-preview').innerHTML = '<img src="' + url + '" alt="Photo preview">'; $('post-image-preview').hidden = false; $('post-image-remove').hidden = false; }).catch(function (err) { showError($('post-error'), err.message); });
   });
   $('post-image-remove').addEventListener('click', function () { state.pendingPostImage = null; $('post-image-input').value = ''; $('post-image-preview').innerHTML = ''; $('post-image-preview').hidden = true; $('post-image-remove').hidden = true; });
@@ -840,13 +962,20 @@
   });
   $('message-image-input').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0]; if (!f || !state.chatWithId) return;
+    var imgErr = validateImageFile(f); if (imgErr) { setFieldError($('message-text'), $('message-error'), imgErr); e.target.value = ''; return; }
     compressImage(f, 1200).then(function (url) { sendChatMessage('', url); }).catch(function (err) { toast(err.message); });
     e.target.value = '';
   });
+  $('profile-bio-input').addEventListener('input', function () {
+    var len = $('profile-bio-input').value.length;
+    $('profile-bio-count').textContent = String(len);
+    setFieldError($('profile-bio-input'), $('profile-bio-error'), len > 150 ? 'Bio must be 150 characters or fewer (' + len + '/150).' : '');
+  });
+  $('profile-name-input').addEventListener('blur', function () { setFieldError($('profile-name-input'), $('profile-name-error'), validateDisplayName($('profile-name-input').value.trim())); });
   $('profile-form').addEventListener('submit', handleSaveProfile);
   $('profile-edit-toggle').addEventListener('click', function () {
     var form = $('profile-form'); form.hidden = !form.hidden;
-    if (!form.hidden) { $('profile-name-input').value = state.currentUser.displayName; $('profile-bio-input').value = state.currentUser.bio || ''; }
+    if (!form.hidden) { $('profile-name-input').value = state.currentUser.displayName; $('profile-bio-input').value = state.currentUser.bio || ''; $('profile-bio-count').textContent = String(($('profile-bio-input').value || '').length); clearFieldError($('profile-name-input'), $('profile-name-error')); clearFieldError($('profile-bio-input'), $('profile-bio-error')); }
   });
   $('profile-tab-posts').addEventListener('click', function () { state.profileTab = 'posts'; renderProfile(); });
   $('profile-tab-saved').addEventListener('click', function () { state.profileTab = 'saved'; renderProfile(); });
@@ -856,6 +985,8 @@
   $('profile-message-btn').addEventListener('click', function () { if (state.profileUserId) { openChat(state.profileUserId); showView('chat'); } });
   $('profile-avatar-input').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0]; if (!f) return;
+    var imgErr = validateImageFile(f); if (imgErr) { setFieldError(null, $('profile-photo-error'), imgErr); e.target.value = ''; return; }
+    clearFieldError(null, $('profile-photo-error'));
     compressImage(f, 400).then(function (url) {
       var users = getUsers(); users.forEach(function (u) { if (u.id === state.currentUser.id) u.avatar = url; });
       setUsers(users); state.currentUser.avatar = url; applyLoggedInUI(); renderProfile(); toast('Profile photo updated');
@@ -864,6 +995,8 @@
   });
   $('profile-cover-input').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0]; if (!f) return;
+    var imgErr = validateImageFile(f); if (imgErr) { setFieldError(null, $('profile-photo-error'), imgErr); e.target.value = ''; return; }
+    clearFieldError(null, $('profile-photo-error'));
     compressImage(f, 1200).then(function (url) {
       var users = getUsers(); users.forEach(function (u) { if (u.id === state.currentUser.id) u.cover = url; });
       setUsers(users); state.currentUser.cover = url; renderProfile(); toast('Cover photo updated');
@@ -872,18 +1005,29 @@
   });
   $('create-sheet-close').addEventListener('click', closeCreateSheet);
   $('create-sheet').addEventListener('click', function (e) { if (e.target === $('create-sheet')) closeCreateSheet(); });
-  $('create-text').addEventListener('input', function () { $('create-count').textContent = String($('create-text').value.length); });
+  $('create-text').addEventListener('input', function () {
+    var len = $('create-text').value.length;
+    $('create-count').textContent = String(len);
+    var empty = !$('create-text').value.trim() && !state.pendingCreateImage;
+    if (len > 1000) showError($('create-error'), 'Text must be 1000 characters or fewer (' + len + '/1000).');
+    else if (!empty) showError($('create-error'));
+  });
   $('create-image-input').addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0]; if (!f) return;
+    var imgErr = validateImageFile(f); if (imgErr) { showError($('create-error'), imgErr); e.target.value = ''; return; }
     compressImage(f, 1200).then(function (url) { state.pendingCreateImage = url; $('create-image-preview').innerHTML = '<img src="' + url + '" alt="Photo preview">'; $('create-image-preview').hidden = false; $('create-image-remove').hidden = false; }).catch(function (err) { showError($('create-error'), err.message); });
   });
   $('create-image-remove').addEventListener('click', function () { state.pendingCreateImage = null; $('create-image-input').value = ''; $('create-image-preview').innerHTML = ''; $('create-image-preview').hidden = true; $('create-image-remove').hidden = true; });
   $('create-post-btn').addEventListener('click', function () {
     var text = $('create-text').value.trim();
+    if (!text && !state.pendingCreateImage) { showError($('create-error'), 'Write something or add a photo first.'); return; }
+    if (text.length > 1000) { showError($('create-error'), 'Your post must be 1000 characters or fewer (' + text.length + '/1000).'); return; }
     if (createPost(text, state.pendingCreateImage)) { $('create-text').value = ''; $('create-count').textContent = '0'; state.pendingCreateImage = null; $('create-image-preview').innerHTML = ''; $('create-image-preview').hidden = true; closeCreateSheet(); showView('feed'); toast('Posted'); }
   });
   $('create-story-btn').addEventListener('click', function () {
     var text = $('create-text').value.trim();
+    if (!text && !state.pendingCreateImage) { showError($('create-error'), 'Add some text or a photo for your story.'); return; }
+    if (text.length > 200) { showError($('create-error'), 'Story text must be 200 characters or fewer (' + text.length + '/200).'); return; }
     createStory(text, state.pendingCreateImage).then(function (ok) {
       if (!ok) return;
       $('create-text').value = ''; $('create-count').textContent = '0'; state.pendingCreateImage = null; $('create-image-preview').innerHTML = ''; $('create-image-preview').hidden = true; closeCreateSheet(); showView('feed'); toast('Story shared — it disappears in 24 hours');
@@ -902,5 +1046,5 @@
   normalizePosts(getPosts());
   state.currentUser = getSessionUser();
   state.lastSnapshot = snapshot();
-  if (state.currentUser) { touchActivity(); applyLoggedInUI(); } else showView('auth');
+  if (state.currentUser) { touchActivity(); applyLoggedInUI(); } else showView('login');
 })();

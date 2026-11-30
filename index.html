@@ -31,8 +31,8 @@
 </header>
 
 <main class="container">
-  <!-- Auth -->
-  <section id="view-auth" class="view">
+  <!-- Login — separate view from Create Account -->
+  <section id="view-login" class="view">
     <div class="auth-wrap">
       <div class="auth-hero">
         <div class="auth-mark" aria-hidden="true">🍡</div>
@@ -45,36 +45,66 @@
         </ul>
       </div>
       <div class="card auth-card">
-        <div class="auth-tabs" role="tablist">
-          <button class="auth-tab active" id="tab-login" type="button" role="tab">Log in</button>
-          <button class="auth-tab" id="tab-register" type="button" role="tab">Create account</button>
-        </div>
-        <form id="login-form" class="auth-form" autocomplete="on">
+        <form id="login-form" class="auth-form" autocomplete="on" novalidate>
+          <h2 class="auth-title">Welcome back</h2>
+          <p class="muted">Log in to Mochitata</p>
           <label>Username or email
-            <input type="text" id="login-id" required autocomplete="username" placeholder="you@example.com">
+            <input type="text" id="login-id" required autocomplete="username" placeholder="you@example.com" aria-describedby="login-id-error">
+            <span class="field-error" id="login-id-error" role="alert" hidden></span>
           </label>
           <label>Password
-            <input type="password" id="login-password" required autocomplete="current-password" placeholder="Your password">
+            <input type="password" id="login-password" required minlength="6" autocomplete="current-password" placeholder="Your password" aria-describedby="login-password-error">
+            <span class="field-error" id="login-password-error" role="alert" hidden></span>
           </label>
           <p class="form-error" id="login-error" role="alert" hidden></p>
-          <button class="btn btn-primary btn-block" type="submit">Log in</button>
+          <button class="btn btn-primary btn-block" id="login-submit" type="submit">Log in</button>
+          <p class="auth-switch">Don&rsquo;t have an account? <button class="link-btn" id="goto-register" type="button">Create one</button></p>
         </form>
-        <form id="register-form" class="auth-form" autocomplete="on" hidden>
+      </div>
+    </div>
+  </section>
+
+  <!-- Create Account — separate view from Login -->
+  <section id="view-register" class="view" hidden>
+    <div class="auth-wrap">
+      <div class="auth-hero">
+        <div class="auth-mark" aria-hidden="true">🍡</div>
+        <h1>Mochitata</h1>
+        <p class="lead">A soft place to share.<br>Post what's on your mind, find your people, and chat.</p>
+        <ul class="auth-points">
+          <li>✦ Create an account in seconds</li>
+          <li>✦ Stories, photo posts &amp; reactions</li>
+          <li>✦ Follow, explore &amp; chat 1-to-1</li>
+        </ul>
+      </div>
+      <div class="card auth-card">
+        <form id="register-form" class="auth-form" autocomplete="on" novalidate>
+          <h2 class="auth-title">Create your account</h2>
+          <p class="muted">Join Mochitata in seconds</p>
           <label>Display name
-            <input type="text" id="reg-name" required maxlength="60" autocomplete="name" placeholder="e.g. Renz Llagas">
+            <input type="text" id="reg-name" required minlength="2" maxlength="50" autocomplete="name" placeholder="e.g. Renz Llagas" aria-describedby="reg-name-error">
+            <span class="field-error" id="reg-name-error" role="alert" hidden></span>
           </label>
           <label>Username
-            <input type="text" id="reg-username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.-]+" title="Letters, numbers, dot, underscore or hyphen" autocomplete="username" placeholder="e.g. renz">
+            <input type="text" id="reg-username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_.]+" title="3–20 characters: letters, numbers, underscore or dot" autocomplete="username" placeholder="e.g. renz" aria-describedby="reg-username-error">
+            <span class="field-error" id="reg-username-error" role="alert" hidden></span>
           </label>
           <label>Email
-            <input type="email" id="reg-email" required autocomplete="email" placeholder="you@example.com">
+            <input type="email" id="reg-email" required autocomplete="email" placeholder="you@example.com" aria-describedby="reg-email-error">
+            <span class="field-error" id="reg-email-error" role="alert" hidden></span>
           </label>
           <label>Password
-            <input type="password" id="reg-password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+            <input type="password" id="reg-password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters, with a letter and a number" aria-describedby="reg-password-error">
+            <span class="field-error" id="reg-password-error" role="alert" hidden></span>
+          </label>
+          <label>Confirm password
+            <input type="password" id="reg-confirm" required minlength="8" autocomplete="new-password" placeholder="Repeat your password" aria-describedby="reg-confirm-error">
+            <span class="field-error" id="reg-confirm-error" role="alert" hidden></span>
           </label>
           <p class="hint">Passwords are hashed in your browser (SHA-256 with a per-user salt). They are never stored in plain text.</p>
           <p class="form-error" id="register-error" role="alert" hidden></p>
-          <button class="btn btn-primary btn-block" type="submit">Create account</button>
+          <button class="btn btn-primary btn-block" id="register-submit" type="submit">Create account</button>
+          <p class="auth-switch">Already have an account? <button class="link-btn" id="goto-login" type="button">Log in</button></p>
         </form>
       </div>
     </div>
@@ -120,8 +150,9 @@
       <h1 class="page-title">Explore</h1>
       <p class="muted">Discover photo posts and people on Mochitata.</p>
       <label class="search-label">Search posts and people
-        <input type="search" id="explore-search" placeholder="Search posts, names or usernames…" autocomplete="off">
+        <input type="search" id="explore-search" placeholder="Search posts, names or usernames…" autocomplete="off" aria-describedby="explore-search-hint">
       </label>
+      <p class="hint" id="explore-search-hint" hidden>Type at least 2 characters to search.</p>
     </div>
     <div id="explore-results" class="posts-list" aria-live="polite"></div>
     <h2 class="section-title">Photos</h2>
@@ -170,12 +201,13 @@
           </div>
           <div id="messages-list" class="messages-list" aria-live="polite"></div>
           <div class="typing-indicator" id="typing-indicator" hidden>typing…</div>
-          <form id="message-form" class="message-form">
+          <form id="message-form" class="message-form" novalidate>
             <label class="attach-btn" for="message-image-input" title="Send a photo">📷</label>
             <input type="file" id="message-image-input" accept="image/*" hidden>
-            <input type="text" id="message-text" maxlength="1000" placeholder="Write a message…" autocomplete="off">
-            <button class="btn btn-primary" type="submit">Send</button>
+            <input type="text" id="message-text" maxlength="1000" placeholder="Write a message…" autocomplete="off" aria-describedby="message-error">
+            <button class="btn btn-primary" id="message-submit" type="submit">Send</button>
           </form>
+          <p class="field-error message-error" id="message-error" role="alert" hidden></p>
         </div>
       </div>
     </div>
@@ -205,13 +237,17 @@
         <button class="btn btn-ghost" id="profile-edit-toggle" type="button">Edit profile</button>
       </div>
       <div id="profile-follow-list" class="follow-list" aria-live="polite"></div>
-      <form id="profile-form" class="profile-form" hidden>
+      <form id="profile-form" class="profile-form" hidden novalidate>
         <label>Display name
-          <input type="text" id="profile-name-input" required maxlength="60">
+          <input type="text" id="profile-name-input" required minlength="2" maxlength="50" aria-describedby="profile-name-error">
+          <span class="field-error" id="profile-name-error" role="alert" hidden></span>
         </label>
         <label>Bio
-          <textarea id="profile-bio-input" rows="3" maxlength="200" placeholder="Tell people a little about you…"></textarea>
+          <textarea id="profile-bio-input" rows="3" maxlength="150" placeholder="Tell people a little about you…" aria-describedby="profile-bio-error"></textarea>
+          <span class="field-error" id="profile-bio-error" role="alert" hidden></span>
+          <span class="char-count"><span id="profile-bio-count">0</span>/150</span>
         </label>
+        <p class="field-error" id="profile-photo-error" role="alert" hidden></p>
         <p class="hint">Tap your photo or cover above to change them. Photos are stored in this browser only.</p>
         <p class="form-ok" id="profile-saved" role="status" hidden>Profile saved.</p>
         <button class="btn btn-primary" type="submit">Save profile</button>
@@ -247,7 +283,7 @@
       <h2>Create</h2>
       <button class="btn btn-ghost btn-sm" id="create-sheet-close" type="button">Close</button>
     </div>
-    <textarea id="create-text" rows="4" maxlength="1000" placeholder="Share something… a post, or a story"></textarea>
+    <textarea id="create-text" rows="4" maxlength="1000" placeholder="Share something… a post, or a story" aria-describedby="create-error"></textarea>
     <div class="composer-preview" id="create-image-preview" hidden></div>
     <p class="char-count"><span id="create-count">0</span>/1000</p>
     <div class="sheet-actions">

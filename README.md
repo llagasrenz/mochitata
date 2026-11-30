@@ -6,7 +6,9 @@ Create an account, log in, share stories and photo posts, react, follow people, 
 
 ## Features
 
-- **Create account & log in** — register with a display name, username, email and password; log in with your username or email + password. Passwords are hashed in the browser with SHA-256 and a per-user salt (via `crypto.subtle`) and are never stored in plain text. Your session persists in the browser until you log out.
+- **Log in — its own screen** — a dedicated Login view with its own heading (“Welcome back”), username/email + password, a “Log in” button, and a “Don't have an account? Create one” link. Switching to Create Account clears the Login form and its errors, so nothing carries over incorrectly.
+- **Create account — its own screen** — a dedicated Create Account view with its own heading (“Create your account”), display name, username, email, password and confirm password, a “Create account” button, and an “Already have an account? Log in” link. Switching back to Login clears the registration form and its errors.
+- **Passwords & sessions** — passwords are hashed in the browser with SHA-256 and a per-user salt (via `crypto.subtle`) and are never stored in plain text. Your session persists in the browser until you log out.
 - **Stories** — tap “Your story” or Create to share a text and/or photo story. Stories appear in a row at the top of the feed, open in a full-screen viewer (previous/next), expire after 24 hours, and show how many people viewed them.
 - **Photo posts** — attach a photo to a post from the feed composer or the Create sheet. Photos are resized/compressed in the browser (max 1200px, JPEG) before they are saved, so they stay small in localStorage.
 - **Feed** — write a post, see the newest posts first, and switch between All posts and Following (posts from people you follow, plus your own).
@@ -19,6 +21,19 @@ Create an account, log in, share stories and photo posts, react, follow people, 
 - **People** — browse everyone who has registered, see how many posts and followers each person has, search by name or username, follow, view their profile, or start a chat.
 - **Chat** — 1-to-1 conversations with a conversation list showing the last message and unread badges. Send text or photo messages, react to a message, see Online / last-seen based on last activity, and a typing indicator when the other person is typing (polled from localStorage). Messages are marked read when you open a conversation.
 - **Profile** — avatar and cover photo upload, bio, followers/following lists, post grid (Instagram-style) with a Grid/List toggle, Saved tab, and edit profile. Tap another person's name or avatar to view their profile, follow them, or message them.
+
+## Validation — every form
+
+All forms validate on submit, and on blur / input where helpful. Invalid fields get a red border and a clear inline error message under the field (`role="alert"`); the form is not submitted while invalid, and submit buttons are disabled while invalid after the first touch.
+
+- **Log in:** username/email required; password required, at least 6 characters. A wrong login shows one generic message — “Incorrect username/email or password” — without revealing whether the account or the password was wrong.
+- **Create account:** display name 2–50 characters; username 3–20 characters, letters/numbers/underscore/dot only, and unique; email required, valid format, and unique; password at least 8 characters with at least one letter and one number; confirm password must match. Each field shows its own error.
+- **Post composer / Create:** text is required unless a photo is attached; max 1000 characters with a live character count; the Post button is disabled while empty. A story needs text or a photo, and story text is max 200 characters.
+- **Comment:** required, no whitespace-only comments, max 500 characters, with an inline error under the comment box.
+- **Chat message:** required, no empty/whitespace messages, max 1000 characters, with an inline error.
+- **Profile edit:** display name 2–50 characters; bio max 150 characters with a live count; avatar/cover photos must be image files under 5 MB.
+- **Search:** type at least 2 characters — a hint appears if you type only 1 character, and searching only runs from 2 characters.
+- **Photos everywhere:** any uploaded image must be an image file (JPG, PNG, GIF or WebP) under 5 MB, otherwise a clear error is shown and the file is rejected.
 
 ## Mobile-first design
 
